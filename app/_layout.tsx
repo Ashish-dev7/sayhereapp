@@ -1,30 +1,97 @@
 import { useFonts } from 'expo-font';
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import { Stack, useRouter, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
+import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import 'react-native-reanimated';
 
-import { useColorScheme } from '@/components/useColorScheme';
+import { AppProvider, useApp } from '@/src/context/AppContext';
+import { Colors } from '@/src/constants/theme';
 
-export {
-  // Catch any errors thrown by the Layout component.
-  ErrorBoundary,
-} from 'expo-router';
+export { ErrorBoundary } from 'expo-router';
 
 export const unstable_settings = {
-  // Ensure that reloading on `/modal` keeps a back button present.
-  anchor: '(tabs)',
+  initialRouteName: '(tabs)',
 };
 
-// Prevent the splash screen from auto-hiding before asset loading is complete.
 SplashScreen.preventAutoHideAsync();
+
+function RootNavigator() {
+  const { isReady, hasCompletedOnboarding, user } = useApp();
+  const segments = useSegments();
+  const router = useRouter();
+
+  useEffect(() => {
+    if (!isReady) return;
+
+    const segs = segments as string[];
+    const inAuthGroup = segs[0] === '(auth)';
+    const isLegalRoute = segs[0] === 'settings' && segs[1] === 'legal';
+
+    if (isLegalRoute) {
+      return;
+    }
+
+    if (!hasCompletedOnboarding) {
+      if (segs[1] !== 'welcome') {
+        router.replace('/(auth)/welcome');
+      }
+      return;
+    }
+
+    if (!user) {
+      if (segs[1] !== 'login' && segs[1] !== 'forgot-password') {
+        router.replace('/(auth)/login');
+      }
+      return;
+    }
+
+    if (!user.username) {
+      if (segs[1] !== 'username') {
+        router.replace('/(auth)/username');
+      }
+      return;
+    }
+
+    if (inAuthGroup) {
+      router.replace('/(tabs)');
+    }
+  }, [hasCompletedOnboarding, isReady, router, segments, user]);
+
+  return (
+    <>
+      <StatusBar style="dark" />
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          contentStyle: { backgroundColor: Colors.background },
+        }}
+      >
+        <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="(auth)" />
+        <Stack.Screen name="stories/[id]" />
+        <Stack.Screen name="stories/discover" />
+        <Stack.Screen name="stories/saved" />
+        <Stack.Screen name="stories/user/[username]" />
+        <Stack.Screen name="memories/[id]" />
+        <Stack.Screen name="memories/calendar" />
+        <Stack.Screen name="memories/mood-tracker" />
+        <Stack.Screen name="memories/letters" />
+        <Stack.Screen name="settings/notifications" />
+        <Stack.Screen name="settings/privacy" />
+        <Stack.Screen name="settings/legal" />
+        <Stack.Screen name="messages/index" />
+        <Stack.Screen name="messages/[threadId]" />
+      </Stack>
+    </>
+  );
+}
 
 export default function RootLayout() {
   const [loaded, error] = useFonts({
     SpaceMono: require('../assets/fonts/SpaceMono-Regular.ttf'),
   });
 
-  // Expo Router uses Error Boundaries to catch errors in the navigation tree.
   useEffect(() => {
     if (error) throw error;
   }, [error]);
@@ -39,18 +106,9 @@ export default function RootLayout() {
     return null;
   }
 
-  return <RootLayoutNav />;
-}
-
-function RootLayoutNav() {
-  const colorScheme = useColorScheme();
-
   return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <Stack>
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="modal" options={{ presentation: 'modal' }} />
-      </Stack>
-    </ThemeProvider>
+    <AppProvider>
+      <RootNavigator />
+    </AppProvider>
   );
 }
